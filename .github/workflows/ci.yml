@@ -30,6 +30,11 @@ jobs:
           --health-timeout=5s
           --health-retries=10
 
+    # Every image is tagged with the commit hash, so each SBOM and scan
+    # report can be tied back to the exact code that produced it.
+    env:
+      IMAGE: gameflix-backend:${{ github.sha }}
+
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
@@ -46,5 +51,64 @@ jobs:
       env:
         SPRING_DATASOURCE_PASSWORD: ci_app_pass
 
+    # Saves the full Maven dependency tree so any finding can be traced
+    # back to a direct dependency (listed in pom.xml) or a transitive one.
+    - name: Save Maven dependency tree
+      run: mvn -B dependency:tree -DoutputFile=dependency-tree.txt
+
     - name: Build Docker image
-      run: docker build -t gameflix-backend .
+      run: docker build -t $IMAGE .
+
+    # ---------- Supply chain security (Module 5, Part 3) ----------
+
+    # Installs the Syft and Trivy command-line tools.
+    # Trivy is pinned to versions listed as safe after the March 2026
+    # Trivy supply chain attack (CVE-2026-33634), where attackers rewrote
+    # most trivy-action version tags to point at credential-stealing code.
+    - name: Install Syft
+      uses: anchore/sbom-action/download-syft@v0
+
+    - name: Install Trivy
+      uses: aquasecurity/setup-trivy@v0.2.6
+      with:
+        version: v0.69.3
+
+    # Inventory what is actually inside the built image, not just pom.xml.
+    - name: Generate SBOM (CycloneDX)
+      run: syft $IMAGE -o cyclonedx-json=sbom.cdx.json
+
+    # Full HIGH + CRITICAL report for the write-up. Does not fail the build.
+    - name: Scan image (HIGH + CRITICAL report)
+      run: |
+        trivy image --scanners vuln --severity HIGH,CRITICAL \
+          --format table --output trivy-report.txt $IMAGE
+
+    # Puts the results on the GitHub run page so nothing needs a terminal.
+    - name: Write results to run summary
+      if: always()
+      run: |
+        {
+          echo "## SBOM"
+          echo "Total components found by Syft: **$(jq '.components | length' sbom.cdx.json)**"
+          echo ""
+          echo "## Trivy findings (HIGH and CRITICAL)"
+          echo '```'
+          cat trivy-report.txt
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    # Archived build evidence (the CRA expects SBOMs to be retained).
+    - name: Archive SBOM and scan evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: supply-chain-evidence-${{ github.sha }}
+        path: |
+          sbom.cdx.json
+          trivy-report.txt
+          dependency-tree.txt
+        retention-days: 90
+
+    # The gate: the build fails if any CRITICAL vulnerability is found.
+    - name: Gate on CRITICAL vulnerabilities
+      run: trivy image --scanners vuln --severity CRITICAL --exit-code 1 $IMAGE
