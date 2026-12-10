@@ -1,0 +1,146 @@
+{
+  "info": {
+    "name": "GameFlix User Service - Module 4",
+    "description": "Run top to bottom (Collection Runner works too). Covers the six required cases plus extra failure paths. Use a throwaway password: it appears in screenshots.\n\nIf you run it twice, Register (success) will return 409 because the email already exists. Either change the `email` variable or delete the row: DELETE FROM users WHERE email='postman.player@gameflix.dev';",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "email", "value": "TheNightlyUnwinder@test1.com" },
+    { "key": "password", "value": "ThisIsSoCrazyI'veNeverDoneAProjectWithMultipleLanguageFiles" },
+    { "key": "displayName", "value": "TheNightlyUnwinder" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Register (success) -> 201",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+        "const body = pm.response.json();",
+        "pm.test('Returns the new user id', () => pm.expect(body.id).to.be.a('number'));",
+        "pm.test('No password or hash in response', () => {",
+        "  pm.expect(body).to.not.have.property('password');",
+        "  pm.expect(body).to.not.have.property('passwordHash');",
+        "  pm.expect(pm.response.text()).to.not.include(pm.collectionVariables.get('password'));",
+        "});"
+      ]}}],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"displayName\": \"{{displayName}}\"\n}" },
+        "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+      }
+    },
+    {
+      "name": "2. Register (duplicate email) -> 409",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 409 Conflict', () => pm.response.to.have.status(409));"
+      ]}}],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"Another-Pass-456\",\n  \"displayName\": \"SomeoneElse\"\n}" },
+        "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+      }
+    },
+    {
+      "name": "2b. Register (invalid input) -> 400",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 400 Bad Request', () => pm.response.to.have.status(400));",
+        "pm.test('Field errors listed', () => pm.expect(pm.response.json().fieldErrors).to.be.an('object'));"
+      ]}}],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"short\",\n  \"displayName\": \"\"\n}" },
+        "url": { "raw": "{{baseUrl}}/api/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "auth", "register"] }
+      }
+    },
+    {
+      "name": "3. Login (success) -> 200 + token",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+        "const body = pm.response.json();",
+        "pm.test('Token has 3 parts', () => pm.expect(body.accessToken.split('.').length).to.eql(3));",
+        "const payload = JSON.parse(atob(body.accessToken.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));",
+        "pm.test('Token has exp claim', () => pm.expect(payload.exp).to.be.a('number'));",
+        "console.log('Decoded JWT payload (readable by anyone!):', payload);",
+        "pm.collectionVariables.set('token', body.accessToken);"
+      ]}}],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" },
+        "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+      }
+    },
+    {
+      "name": "4. Login (wrong password) -> 401",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+        "pm.test('Generic message', () => pm.expect(pm.response.json().message).to.eql('Invalid email or password'));"
+      ]}}],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"Wrong-Password-999\"\n}" },
+        "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+      }
+    },
+    {
+      "name": "4b. Login (unknown email) -> 401, same message",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+        "pm.test('Same generic message as wrong password', () => pm.expect(pm.response.json().message).to.eql('Invalid email or password'));"
+      ]}}],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"nobody@gameflix.dev\",\n  \"password\": \"{{password}}\"\n}" },
+        "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+      }
+    },
+    {
+      "name": "5. Get /me (valid token) -> 200",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+        "pm.test('Returns own profile', () => pm.expect(pm.response.json().email).to.eql(pm.collectionVariables.get('email')));"
+      ]}}],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": { "raw": "{{baseUrl}}/api/users/me", "host": ["{{baseUrl}}"], "path": ["api", "users", "me"] }
+      }
+    },
+    {
+      "name": "6a. Get /me (missing token) -> 401",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Status is 401', () => pm.response.to.have.status(401));"
+      ]}}],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/api/users/me", "host": ["{{baseUrl}}"], "path": ["api", "users", "me"] }
+      }
+    },
+    {
+      "name": "6b. Get /me (tampered token) -> 401",
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "// Change the last character of the signature so it no longer matches.",
+          "const t = pm.collectionVariables.get('token');",
+          "const last = t.slice(-1);",
+          "pm.variables.set('tamperedToken', t.slice(0, -1) + (last === 'A' ? 'B' : 'A'));"
+        ]}},
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Status is 401', () => pm.response.to.have.status(401));"
+        ]}}
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{tamperedToken}}" }],
+        "url": { "raw": "{{baseUrl}}/api/users/me", "host": ["{{baseUrl}}"], "path": ["api", "users", "me"] }
+      }
+    }
+  ]
+}

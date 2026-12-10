@@ -1,0 +1,13 @@
+.git
+.gitignore
+.idea
+.vscode
+*.iml
+*.log
+.env
+.DS_Store
+# Local secrets file: the container gets its secrets from compose.yaml / .env instead
+application-local.properties
+# Not needed inside the image
+postman/
+# target/ is NOT ignored: the Dockerfile copies the JAR from it
