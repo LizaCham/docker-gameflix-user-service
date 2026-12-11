@@ -18,19 +18,12 @@ import org.springframework.test.context.DynamicPropertySource;
 import java.security.SecureRandom;
 import java.util.Base64;
 
-/**
- * Service-layer tests for AuthService (GameFlix's version of the MovieService
- * example). These call the service directly instead of going through HTTP,
- * using the same "test" profile and gameflix_test database as the
- * integration tests.
- */
 @SpringBootTest
 @ActiveProfiles("test")
 class AuthServiceTest {
 
     private static final String PASSWORD = "Throwaway-Pass-123";
 
-    /** Random signing key per run, same as AuthFlowIntegrationTest, so no secret is committed. */
     @DynamicPropertySource
     static void randomJwtSecret(DynamicPropertyRegistry registry) {
         byte[] key = new byte[32];
@@ -67,12 +60,10 @@ class AuthServiceTest {
         UserProfileResponse profile = authService.register(
                 new RegisterRequest("  Mixed.Case@GameFlix.DEV  ", PASSWORD, "  CasePlayer  "));
 
-        // Email is trimmed and lowercased, display name is trimmed
         Assertions.assertEquals("mixed.case@gameflix.dev", profile.email());
         Assertions.assertEquals("CasePlayer", profile.displayName());
         Assertions.assertEquals(User.DEFAULT_TIER, profile.subscriptionTier());
 
-        // The database holds a bcrypt hash, not the password itself
         User saved = users.findByEmail("mixed.case@gameflix.dev").orElseThrow();
         Assertions.assertNotEquals(PASSWORD, saved.getPasswordHash());
         Assertions.assertTrue(saved.getPasswordHash().startsWith("{bcrypt}"));
@@ -100,10 +91,8 @@ class AuthServiceTest {
         InvalidCredentialsException unknownEmail = Assertions.assertThrows(InvalidCredentialsException.class, () ->
                 authService.login(new LoginRequest("nobody@gameflix.dev", PASSWORD)));
 
-        // Same message either way, so attackers can't tell which emails exist
         Assertions.assertEquals(wrongPassword.getMessage(), unknownEmail.getMessage());
 
-        // And the correct password still works, returning a Bearer token
         LoginResponse ok = authService.login(new LoginRequest("real.player@gameflix.dev", PASSWORD));
         Assertions.assertFalse(ok.accessToken().isBlank());
     }
